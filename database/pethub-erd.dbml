@@ -1,0 +1,589 @@
+// PetHub Database Design - ERD for dbdiagram.io
+// Project: PetHub - Pet Management Platform
+// Database: PostgreSQL
+
+Project PetHub {
+  database_type: 'PostgreSQL'
+  Note: 'PetHub - Digital Pet Management System for Pet Stores & Veterinary Clinics'
+}
+
+// ============================================
+// USERS & AUTHENTICATION
+// ============================================
+
+Table users {
+  id uuid [pk, default: `gen_random_uuid()`]
+  email varchar(255) [unique, not null]
+  password_hash varchar(255) [not null]
+  phone varchar(20)
+  full_name varchar(255) [not null]
+  avatar_url text
+  user_type varchar(50) [not null, note: 'STORE_OWNER, CLINIC_MANAGER, STAFF, PET_OWNER, ADMIN']
+  status varchar(50) [default: 'ACTIVE', note: 'ACTIVE, INACTIVE, SUSPENDED']
+  email_verified boolean [default: false]
+  created_at timestamp [default: `now()`]
+  updated_at timestamp [default: `now()`]
+  last_login_at timestamp
+  
+  indexes {
+    email
+    user_type
+    status
+  }
+}
+
+Table user_sessions {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [ref: > users.id, not null]
+  token_hash varchar(255) [not null]
+  device_info text
+  ip_address varchar(45)
+  expires_at timestamp [not null]
+  created_at timestamp [default: `now()`]
+  
+  indexes {
+    user_id
+    token_hash
+  }
+}
+
+// ============================================
+// BUSINESS ENTITIES (Stores & Clinics)
+// ============================================
+
+Table businesses {
+  id uuid [pk, default: `gen_random_uuid()`]
+  owner_id uuid [ref: > users.id, not null]
+  business_name varchar(255) [not null]
+  business_type varchar(50) [not null, note: 'PET_STORE, VETERINARY_CLINIC']
+  tax_code varchar(50)
+  phone varchar(20)
+  email varchar(255)
+  address text
+  city varchar(100)
+  district varchar(100)
+  ward varchar(100)
+  logo_url text
+  description text
+  operating_hours jsonb [note: 'JSON: {monday: {open: "08:00", close: "18:00"}, ...}']
+  status varchar(50) [default: 'ACTIVE', note: 'ACTIVE, INACTIVE, SUSPENDED']
+  subscription_tier varchar(50) [default: 'FREE', note: 'FREE, BASIC, PREMIUM, ENTERPRISE']
+  subscription_expires_at timestamp
+  created_at timestamp [default: `now()`]
+  updated_at timestamp [default: `now()`]
+  
+  indexes {
+    owner_id
+    business_type
+    status
+  }
+}
+
+Table business_staff {
+  id uuid [pk, default: `gen_random_uuid()`]
+  business_id uuid [ref: > businesses.id, not null]
+  user_id uuid [ref: > users.id, not null]
+  role varchar(50) [not null, note: 'MANAGER, VETERINARIAN, GROOMER, RECEPTIONIST, STAFF']
+  permissions jsonb [note: 'JSON array of permissions']
+  status varchar(50) [default: 'ACTIVE']
+  hired_at timestamp [default: `now()`]
+  created_at timestamp [default: `now()`]
+  
+  indexes {
+    (business_id, user_id) [unique]
+    business_id
+    user_id
+  }
+}
+
+// ============================================
+// PET OWNERS & PETS
+// ============================================
+
+Table pet_owners {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [ref: > users.id, not null]
+  full_name varchar(255) [not null]
+  phone varchar(20)
+  email varchar(255)
+  address text
+  city varchar(100)
+  district varchar(100)
+  id_number varchar(50)
+  date_of_birth date
+  created_at timestamp [default: `now()`]
+  updated_at timestamp [default: `now()`]
+  
+  indexes {
+    user_id
+    phone
+    email
+  }
+}
+
+Table pets {
+  id uuid [pk, default: `gen_random_uuid()`]
+  pet_owner_id uuid [ref: > pet_owners.id, not null]
+  business_id uuid [ref: > businesses.id]
+  pet_name varchar(255) [not null]
+  species varchar(100) [not null, note: 'DOG, CAT, BIRD, RABBIT, HAMSTER, OTHER']
+  breed varchar(255)
+  gender varchar(20) [note: 'MALE, FEMALE, UNKNOWN']
+  date_of_birth date
+  age_months int
+  weight decimal(10,2) [note: 'in kg']
+  color varchar(100)
+  microchip_id varchar(100) [unique]
+  avatar_url text
+  medical_notes text
+  allergies text
+  special_needs text
+  status varchar(50) [default: 'ACTIVE', note: 'ACTIVE, DECEASED, LOST, TRANSFERRED']
+  qr_code varchar(255) [unique, not null, note: 'Digital Pet Card QR Code']
+  qr_generated_at timestamp
+  created_at timestamp [default: `now()`]
+  updated_at timestamp [default: `now()`]
+  
+  indexes {
+    pet_owner_id
+    business_id
+    microchip_id
+    qr_code
+    species
+  }
+}
+
+Table pet_images {
+  id uuid [pk, default: `gen_random_uuid()`]
+  pet_id uuid [ref: > pets.id, not null]
+  image_url text [not null]
+  image_type varchar(50) [note: 'PROFILE, MEDICAL, OTHER']
+  description text
+  uploaded_at timestamp [default: `now()`]
+  
+  indexes {
+    pet_id
+  }
+}
+
+// ============================================
+// APPOINTMENTS & BOOKING
+// ============================================
+
+Table appointments {
+  id uuid [pk, default: `gen_random_uuid()`]
+  business_id uuid [ref: > businesses.id, not null]
+  pet_id uuid [ref: > pets.id, not null]
+  pet_owner_id uuid [ref: > pet_owners.id, not null]
+  staff_id uuid [ref: > users.id]
+  appointment_type varchar(100) [not null, note: 'CHECKUP, VACCINATION, GROOMING, SURGERY, CONSULTATION, OTHER']
+  appointment_date date [not null]
+  appointment_time time [not null]
+  duration_minutes int [default: 30]
+  status varchar(50) [default: 'SCHEDULED', note: 'SCHEDULED, CONFIRMED, IN_PROGRESS, COMPLETED, CANCELLED, NO_SHOW']
+  notes text
+  cancellation_reason text
+  reminder_sent boolean [default: false]
+  reminder_sent_at timestamp
+  created_by uuid [ref: > users.id]
+  created_at timestamp [default: `now()`]
+  updated_at timestamp [default: `now()`]
+  
+  indexes {
+    business_id
+    pet_id
+    pet_owner_id
+    staff_id
+    appointment_date
+    status
+  }
+}
+
+// ============================================
+// MEDICAL RECORDS & VACCINATIONS
+// ============================================
+
+Table medical_records {
+  id uuid [pk, default: `gen_random_uuid()`]
+  pet_id uuid [ref: > pets.id, not null]
+  business_id uuid [ref: > businesses.id, not null]
+  appointment_id uuid [ref: > appointments.id]
+  veterinarian_id uuid [ref: > users.id, not null]
+  visit_date timestamp [not null]
+  diagnosis text
+  symptoms text
+  treatment text
+  prescriptions text
+  test_results text
+  vital_signs jsonb [note: 'JSON: {temperature: 38.5, heart_rate: 120, weight: 5.2}']
+  follow_up_date date
+  notes text
+  attachments jsonb [note: 'JSON array of file URLs']
+  created_at timestamp [default: `now()`]
+  updated_at timestamp [default: `now()`]
+  
+  indexes {
+    pet_id
+    business_id
+    veterinarian_id
+    visit_date
+  }
+}
+
+Table vaccinations {
+  id uuid [pk, default: `gen_random_uuid()`]
+  pet_id uuid [ref: > pets.id, not null]
+  medical_record_id uuid [ref: > medical_records.id]
+  vaccine_name varchar(255) [not null]
+  vaccine_type varchar(100) [note: 'RABIES, DHPP, FVRCP, BORDETELLA, etc.']
+  manufacturer varchar(255)
+  batch_number varchar(100)
+  administered_date date [not null]
+  administered_by uuid [ref: > users.id, not null]
+  next_due_date date
+  status varchar(50) [default: 'COMPLETED', note: 'SCHEDULED, COMPLETED, OVERDUE, SKIPPED']
+  notes text
+  side_effects text
+  reminder_sent boolean [default: false]
+  created_at timestamp [default: `now()`]
+  
+  indexes {
+    pet_id
+    administered_date
+    next_due_date
+    status
+  }
+}
+
+// ============================================
+// GROOMING SERVICES
+// ============================================
+
+Table grooming_services {
+  id uuid [pk, default: `gen_random_uuid()`]
+  business_id uuid [ref: > businesses.id, not null]
+  service_name varchar(255) [not null]
+  description text
+  duration_minutes int
+  price decimal(10,2)
+  status varchar(50) [default: 'ACTIVE']
+  created_at timestamp [default: `now()`]
+  
+  indexes {
+    business_id
+  }
+}
+
+Table grooming_records {
+  id uuid [pk, default: `gen_random_uuid()`]
+  pet_id uuid [ref: > pets.id, not null]
+  business_id uuid [ref: > businesses.id, not null]
+  appointment_id uuid [ref: > appointments.id]
+  groomer_id uuid [ref: > users.id, not null]
+  service_id uuid [ref: > grooming_services.id]
+  service_date timestamp [not null]
+  services_performed text
+  products_used text
+  notes text
+  before_photos jsonb
+  after_photos jsonb
+  next_recommended_date date
+  created_at timestamp [default: `now()`]
+  
+  indexes {
+    pet_id
+    business_id
+    groomer_id
+    service_date
+  }
+}
+
+// ============================================
+// CRM & CUSTOMER MANAGEMENT
+// ============================================
+
+Table customer_segments {
+  id uuid [pk, default: `gen_random_uuid()`]
+  business_id uuid [ref: > businesses.id, not null]
+  segment_name varchar(255) [not null]
+  description text
+  criteria jsonb [note: 'JSON rules for auto-segmentation']
+  created_at timestamp [default: `now()`]
+  
+  indexes {
+    business_id
+  }
+}
+
+Table customer_segment_members {
+  id uuid [pk, default: `gen_random_uuid()`]
+  segment_id uuid [ref: > customer_segments.id, not null]
+  pet_owner_id uuid [ref: > pet_owners.id, not null]
+  added_at timestamp [default: `now()`]
+  
+  indexes {
+    (segment_id, pet_owner_id) [unique]
+  }
+}
+
+Table customer_interactions {
+  id uuid [pk, default: `gen_random_uuid()`]
+  business_id uuid [ref: > businesses.id, not null]
+  pet_owner_id uuid [ref: > pet_owners.id, not null]
+  interaction_type varchar(100) [note: 'CALL, EMAIL, SMS, VISIT, COMPLAINT, FEEDBACK']
+  subject varchar(255)
+  content text
+  staff_id uuid [ref: > users.id]
+  interaction_date timestamp [default: `now()`]
+  
+  indexes {
+    business_id
+    pet_owner_id
+    interaction_date
+  }
+}
+
+// ============================================
+// LOYALTY PROGRAM
+// ============================================
+
+Table loyalty_programs {
+  id uuid [pk, default: `gen_random_uuid()`]
+  business_id uuid [ref: > businesses.id, not null]
+  program_name varchar(255) [not null]
+  description text
+  points_per_visit int [default: 10]
+  points_per_amount decimal(10,2) [default: 1, note: 'Points per 1000 VND spent']
+  tier_rules jsonb [note: 'JSON: {bronze: {min_points: 0}, silver: {min_points: 500}, ...}']
+  status varchar(50) [default: 'ACTIVE']
+  created_at timestamp [default: `now()`]
+  
+  indexes {
+    business_id
+  }
+}
+
+Table customer_loyalty_points {
+  id uuid [pk, default: `gen_random_uuid()`]
+  business_id uuid [ref: > businesses.id, not null]
+  pet_owner_id uuid [ref: > pet_owners.id, not null]
+  program_id uuid [ref: > loyalty_programs.id, not null]
+  total_points int [default: 0]
+  current_tier varchar(50) [default: 'BRONZE']
+  lifetime_spending decimal(12,2) [default: 0]
+  last_activity_date timestamp
+  created_at timestamp [default: `now()`]
+  updated_at timestamp [default: `now()`]
+  
+  indexes {
+    (business_id, pet_owner_id) [unique]
+    program_id
+  }
+}
+
+Table loyalty_transactions {
+  id uuid [pk, default: `gen_random_uuid()`]
+  loyalty_account_id uuid [ref: > customer_loyalty_points.id, not null]
+  transaction_type varchar(50) [note: 'EARN, REDEEM, EXPIRE, ADJUST']
+  points_change int [not null]
+  reference_type varchar(50) [note: 'APPOINTMENT, PURCHASE, PROMOTION, MANUAL']
+  reference_id uuid
+  description text
+  created_at timestamp [default: `now()`]
+  
+  indexes {
+    loyalty_account_id
+    created_at
+  }
+}
+
+// ============================================
+// NOTIFICATIONS & REMINDERS
+// ============================================
+
+Table notification_templates {
+  id uuid [pk, default: `gen_random_uuid()`]
+  business_id uuid [ref: > businesses.id]
+  template_name varchar(255) [not null]
+  template_type varchar(100) [note: 'APPOINTMENT_REMINDER, VACCINATION_DUE, GROOMING_DUE, PROMOTION, GENERAL']
+  channel varchar(50) [note: 'EMAIL, SMS, PUSH, IN_APP']
+  subject varchar(255)
+  body text [not null]
+  variables jsonb [note: 'JSON: {pet_name, owner_name, appointment_date, ...}']
+  status varchar(50) [default: 'ACTIVE']
+  created_at timestamp [default: `now()`]
+  
+  indexes {
+    business_id
+    template_type
+  }
+}
+
+Table notifications {
+  id uuid [pk, default: `gen_random_uuid()`]
+  business_id uuid [ref: > businesses.id, not null]
+  recipient_id uuid [ref: > users.id, not null]
+  notification_type varchar(100) [not null]
+  channel varchar(50) [not null]
+  subject varchar(255)
+  body text [not null]
+  reference_type varchar(50) [note: 'APPOINTMENT, VACCINATION, GROOMING, PAYMENT']
+  reference_id uuid
+  status varchar(50) [default: 'PENDING', note: 'PENDING, SENT, DELIVERED, FAILED, READ']
+  scheduled_at timestamp
+  sent_at timestamp
+  read_at timestamp
+  metadata jsonb
+  created_at timestamp [default: `now()`]
+  
+  indexes {
+    business_id
+    recipient_id
+    status
+    scheduled_at
+  }
+}
+
+// ============================================
+// PAYMENTS & BILLING
+// ============================================
+
+Table invoices {
+  id uuid [pk, default: `gen_random_uuid()`]
+  invoice_number varchar(50) [unique, not null]
+  business_id uuid [ref: > businesses.id, not null]
+  pet_owner_id uuid [ref: > pet_owners.id, not null]
+  appointment_id uuid [ref: > appointments.id]
+  invoice_date date [not null]
+  due_date date
+  subtotal decimal(12,2) [not null]
+  discount decimal(12,2) [default: 0]
+  tax decimal(12,2) [default: 0]
+  total_amount decimal(12,2) [not null]
+  paid_amount decimal(12,2) [default: 0]
+  status varchar(50) [default: 'PENDING', note: 'PENDING, PAID, PARTIAL, OVERDUE, CANCELLED']
+  notes text
+  created_by uuid [ref: > users.id]
+  created_at timestamp [default: `now()`]
+  updated_at timestamp [default: `now()`]
+  
+  indexes {
+    invoice_number
+    business_id
+    pet_owner_id
+    status
+    invoice_date
+  }
+}
+
+Table invoice_items {
+  id uuid [pk, default: `gen_random_uuid()`]
+  invoice_id uuid [ref: > invoices.id, not null]
+  item_type varchar(100) [note: 'SERVICE, PRODUCT, MEDICATION, OTHER']
+  description varchar(255) [not null]
+  quantity decimal(10,2) [default: 1]
+  unit_price decimal(12,2) [not null]
+  discount decimal(12,2) [default: 0]
+  total decimal(12,2) [not null]
+  
+  indexes {
+    invoice_id
+  }
+}
+
+Table payments {
+  id uuid [pk, default: `gen_random_uuid()`]
+  invoice_id uuid [ref: > invoices.id, not null]
+  payment_date timestamp [not null]
+  amount decimal(12,2) [not null]
+  payment_method varchar(50) [note: 'CASH, BANK_TRANSFER, CREDIT_CARD, E_WALLET, OTHER']
+  transaction_id varchar(255)
+  reference_number varchar(255)
+  notes text
+  received_by uuid [ref: > users.id]
+  created_at timestamp [default: `now()`]
+  
+  indexes {
+    invoice_id
+    payment_date
+  }
+}
+
+Table subscription_plans {
+  id uuid [pk, default: `gen_random_uuid()`]
+  plan_name varchar(255) [not null]
+  plan_tier varchar(50) [not null, note: 'FREE, BASIC, PREMIUM, ENTERPRISE']
+  price_monthly decimal(10,2)
+  price_yearly decimal(10,2)
+  max_pets int
+  max_staff int
+  features jsonb [note: 'JSON array of features']
+  status varchar(50) [default: 'ACTIVE']
+  created_at timestamp [default: `now()`]
+}
+
+Table business_subscriptions {
+  id uuid [pk, default: `gen_random_uuid()`]
+  business_id uuid [ref: > businesses.id, not null]
+  plan_id uuid [ref: > subscription_plans.id, not null]
+  start_date date [not null]
+  end_date date [not null]
+  auto_renew boolean [default: true]
+  status varchar(50) [default: 'ACTIVE', note: 'ACTIVE, EXPIRED, CANCELLED, SUSPENDED']
+  created_at timestamp [default: `now()`]
+  
+  indexes {
+    business_id
+    status
+  }
+}
+
+// ============================================
+// ANALYTICS & REPORTS
+// ============================================
+
+Table business_analytics {
+  id uuid [pk, default: `gen_random_uuid()`]
+  business_id uuid [ref: > businesses.id, not null]
+  metric_date date [not null]
+  total_appointments int [default: 0]
+  completed_appointments int [default: 0]
+  cancelled_appointments int [default: 0]
+  total_revenue decimal(12,2) [default: 0]
+  total_customers int [default: 0]
+  new_customers int [default: 0]
+  returning_customers int [default: 0]
+  total_pets int [default: 0]
+  metrics jsonb [note: 'Additional custom metrics in JSON']
+  created_at timestamp [default: `now()`]
+  
+  indexes {
+    (business_id, metric_date) [unique]
+    business_id
+    metric_date
+  }
+}
+
+// ============================================
+// SYSTEM AUDIT
+// ============================================
+
+Table audit_logs {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [ref: > users.id]
+  business_id uuid [ref: > businesses.id]
+  action varchar(100) [not null]
+  entity_type varchar(100)
+  entity_id uuid
+  changes jsonb [note: 'Before/after values']
+  ip_address varchar(45)
+  user_agent text
+  created_at timestamp [default: `now()`]
+  
+  indexes {
+    user_id
+    business_id
+    created_at
+    entity_type
+  }
+}
